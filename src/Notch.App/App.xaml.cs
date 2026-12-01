@@ -26,7 +26,10 @@ public partial class App : Application
     private ToastListenerService? _toasts;
     private ClaudeDesktopWatcher? _claudeDiag;
     private GmailService? _gmail;
+    private DropMailController? _dropMail;
     private ClaudeDesktopMonitor? _claudeDesktop;
+    private CalendarService? _calendar;
+    private SystemStatusService? _systemStatus;
     private EventResolver? _resolver;
     private IslandViewModel? _vm;
     private AppConfig _config = new();
@@ -134,6 +137,13 @@ public partial class App : Application
                 resolver.Dismiss("gmail", null);
                 Log.Info("Gmail getrennt");
             },
+            IsClaudeConnected: () => ClaudeCredentials.Exists,
+            ClaudeConnect: ConnectClaude,
+            ClaudeDisconnect: () =>
+            {
+                ClaudeCredentials.Delete();
+                Log.Info("Claude-API-Key entfernt");
+            },
             Exit: Shutdown));
 
         if (config.Spotify)
@@ -161,6 +171,24 @@ public partial class App : Application
         {
             _gmail = new GmailService(resolver, Dispatcher);
             _gmail.Start();   // tut nichts ohne gespeichertes App-Passwort
+        }
+
+        if (!string.IsNullOrWhiteSpace(config.CalendarIcsUrl))
+        {
+            _calendar = new CalendarService(resolver, config.CalendarIcsUrl.Trim());
+            _calendar.Start();
+        }
+
+        if (config.SystemStatus)
+        {
+            _systemStatus = new SystemStatusService(resolver, config.BatteryLowPercent);
+            _systemStatus.Start();
+        }
+
+        if (config.DropMail)
+        {
+            _dropMail = new DropMailController(config, resolver, Dispatcher, window);
+            _dropMail.Start();   // Datei oben mittig ablegen; ohne API-Key erscheint eine Fehlermeldung im Panel
         }
 
         if (config.ClaudeDiag)
@@ -222,6 +250,19 @@ public partial class App : Application
         _gmail.Start();
         _resolver!.Submit(new NotchEvent("notch", EventKind.Info, "Gmail verbunden",
             dialog.User, Id: "gmail-setup", TtlSeconds: 4));
+    }
+
+    private void ConnectClaude()
+    {
+        using var dialog = new SecretPromptDialog("Claude-API-Key",
+            "API-Key aus console.anthropic.com (API Keys) einfügen. Er wird mit dem Windows-Benutzerkonto " +
+            "verschlüsselt gespeichert und nur für Datei-Analyse und Mail-Entwurf genutzt.",
+            "API-Key (sk-ant-…)");
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK || dialog.Secret.Length == 0) return;
+
+        ClaudeCredentials.Save(dialog.Secret);
+        _resolver!.Submit(new NotchEvent("notch", EventKind.Info, "Claude-API verbunden",
+            "Datei oben mittig ablegen", Id: "claude-setup", TtlSeconds: 4));
     }
 
     private NotchEvent StandardEvent(int ttlSeconds, bool openLarge)
@@ -416,7 +457,10 @@ public partial class App : Application
         _peek?.Dispose();
         _toasts?.Dispose();
         _claudeDesktop?.Dispose();
+        _calendar?.Dispose();
+        _systemStatus?.Dispose();
         _gmail?.Dispose();
+        _dropMail?.Dispose();
         _claudeDiag?.Dispose();
         _tray?.Dispose();
         _hotkey?.Dispose();

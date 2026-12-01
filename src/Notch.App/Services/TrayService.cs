@@ -18,6 +18,9 @@ public sealed record TrayActions(
     Func<bool> IsNotionConnected,
     Action NotionConnect,
     Action NotionDisconnect,
+    Func<bool> IsClaudeConnected,
+    Action ClaudeConnect,
+    Action ClaudeDisconnect,
     Action Exit);
 
 /// <summary>Tray-Icon mit Menü. Linksklick = Insel/Quick Actions wie der Hotkey.</summary>
@@ -39,6 +42,8 @@ public sealed class TrayService : IDisposable
         var gmailOff = new Forms.ToolStripMenuItem("Gmail trennen");
         var notion = new Forms.ToolStripMenuItem("Notion verbinden …");
         var notionOff = new Forms.ToolStripMenuItem("Notion trennen");
+        var claude = new Forms.ToolStripMenuItem("Claude-API-Key hinterlegen …");
+        var claudeOff = new Forms.ToolStripMenuItem("Claude-API-Key entfernen");
 
         dnd.Click += (_, _) => actions.ToggleDoNotDisturb();
         timer.Click += (_, _) => actions.ToggleTimer();
@@ -47,6 +52,8 @@ public sealed class TrayService : IDisposable
         gmailOff.Click += (_, _) => actions.GmailDisconnect();
         notion.Click += (_, _) => actions.NotionConnect();
         notionOff.Click += (_, _) => actions.NotionDisconnect();
+        claude.Click += (_, _) => actions.ClaudeConnect();
+        claudeOff.Click += (_, _) => actions.ClaudeDisconnect();
 
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(dnd);
@@ -58,6 +65,8 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(gmailOff);
         menu.Items.Add(notion);
         menu.Items.Add(notionOff);
+        menu.Items.Add(claude);
+        menu.Items.Add(claudeOff);
         menu.Items.Add(autostart);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Beenden", null, (_, _) => actions.Exit());
@@ -74,6 +83,9 @@ public sealed class TrayService : IDisposable
             var notionOn = actions.IsNotionConnected();
             notion.Text = notionOn ? "Notion neu verbinden …" : "Notion verbinden …";
             notionOff.Visible = notionOn;
+            var claudeOn = actions.IsClaudeConnected();
+            claude.Text = claudeOn ? "Claude-API-Key ersetzen …" : "Claude-API-Key hinterlegen …";
+            claudeOff.Visible = claudeOn;
         };
 
         _icon = new Forms.NotifyIcon

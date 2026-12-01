@@ -17,5 +17,10 @@
   // Persönliche Werte gehören in config.local.json (nicht im Repo), siehe README.
   "vaultInbox": "",
   // Quick Action "Claude": URI oder Programmpfad
-  "claudeCommand": "claude://"
+  "claudeCommand": "claude://",
+  // Systemstatus (Netzteil an/ab, Akku niedrig), dezent und kurz
+  "systemStatus": true,
+  "batteryLowPercent": 20
+  // Termin-Countdown: "calendarIcsUrl" in config.local.json setzen (Google Kalender → Einstellungen →
+  // Kalender integrieren → "Geheime Adresse im iCal-Format")
 }

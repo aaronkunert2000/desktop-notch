@@ -44,6 +44,18 @@ public sealed class AppConfig
     public string ClaudeCommand { get; set; } = "claude://";
     /// <summary>Spike: Signale für "Claude Desktop arbeitet" ins Log schreiben (läuft 45 min, zeigt nichts an).</summary>
     public bool ClaudeDiag { get; set; }
+    /// <summary>Datei aufs Notch ziehen: analysieren lassen oder per Gmail senden (braucht Claude-API-Key im Tray).</summary>
+    public bool DropMail { get; set; } = true;
+    /// <summary>Claude-Modell für Analyse und Mail-Entwurf.</summary>
+    public string ClaudeModel { get; set; } = "claude-sonnet-5-5";
+    /// <summary>Größte Datei als Mail-Anhang (Gmail: 25 MB inkl. Kodierung, daher ca. 18 MB Rohdatei).</summary>
+    public int MaxAttachmentMb { get; set; } = 18;
+    /// <summary>Systemstatus: Netzteil an/ab und Akku niedrig (kurze, dezente Meldungen).</summary>
+    public bool SystemStatus { get; set; } = true;
+    /// <summary>Akku-Warnung ab diesem Prozentwert (nur im Akkubetrieb).</summary>
+    public int BatteryLowPercent { get; set; } = 20;
+    /// <summary>Private iCal-Adresse des Google-Kalenders (leer = Termin-Countdown aus). Gehört in config.local.json.</summary>
+    public string CalendarIcsUrl { get; set; } = "";
 
     /// <summary>
     /// Lädt die Config in Schichten; spätere überschreiben einzelne Werte der früheren:

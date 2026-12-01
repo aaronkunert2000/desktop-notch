@@ -19,6 +19,7 @@ public sealed class ToastListenerService : IDisposable
     private readonly EventResolver _resolver;
     private readonly bool _preview;
     private readonly Action<string>? _onRemoved;
+    private readonly Action<IReadOnlyList<string>>? _onClaude;
     private readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HashSet<uint> _seen = new();
     private UserNotificationListener? _listener;
@@ -26,11 +27,14 @@ public sealed class ToastListenerService : IDisposable
     private bool _busy;
     private int _errors;
 
-    public ToastListenerService(EventResolver resolver, bool preview, Action<string>? onRemoved = null)
+    /// <param name="onClaude">Toast der Claude-App (fertig / braucht Eingabe), mit den Textzeilen des Toasts.</param>
+    public ToastListenerService(EventResolver resolver, bool preview, Action<string>? onRemoved = null,
+        Action<IReadOnlyList<string>>? onClaude = null)
     {
         _resolver = resolver;
         _preview = preview;
         _onRemoved = onRemoved;
+        _onClaude = onClaude;
         _poll.Tick += async (_, _) => await PollAsync();
     }
 
@@ -103,7 +107,6 @@ public sealed class ToastListenerService : IDisposable
         {
             var app = n.AppInfo?.DisplayInfo?.DisplayName ?? "";
             Log.Info($"Toast von: {(app.Length == 0 ? "?" : app)}");
-            if (!app.Contains("WhatsApp", StringComparison.OrdinalIgnoreCase)) return;
 
             var texts = n.Notification?.Visual?
                 .GetBinding(KnownNotificationBindings.ToastGeneric)?
@@ -111,6 +114,15 @@ public sealed class ToastListenerService : IDisposable
                 .Select(t => t.Text?.Trim() ?? "")
                 .Where(t => t.Length > 0)
                 .ToList() ?? new List<string>();
+
+            // Claude Desktop meldet "fertig" / "braucht Eingabe" per Toast, auch wenn das Fenster im Hintergrund ist
+            if (app.Equals("Claude", StringComparison.OrdinalIgnoreCase))
+            {
+                _onClaude?.Invoke(texts);
+                return;
+            }
+
+            if (!app.Contains("WhatsApp", StringComparison.OrdinalIgnoreCase)) return;
 
             var sender = texts.FirstOrDefault() ?? "WhatsApp";
             var body = _preview ? string.Join(" ", texts.Skip(1)) : "Neue Nachricht";

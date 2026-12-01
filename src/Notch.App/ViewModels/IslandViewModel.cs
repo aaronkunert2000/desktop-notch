@@ -190,8 +190,11 @@ public sealed class IslandViewModel : ObservableObject
     public bool ShowActions => State == IslandState.Large && Actions.Count > 0 && !ShowInbox;
     public bool ShowInboxList => State == IslandState.Large && ShowInbox;
     public bool ShowDots => _pages.Count > 1 && IsOpen;
-    public bool ShowBadge => _pages.Count > 1 && State == IslandState.Compact;
-    public string PageBadge => _pages.Count.ToString();
+    // Badge zählt nur Vorgänge und Benachrichtigungen, nicht die Standard-Ansicht (Uhr) und nicht die Ablage-Seite
+    private int CountedPages => _pages.Count(p =>
+        p is not { Source: "notch", Id: "quick" or "peek" or "inbox" });
+    public bool ShowBadge => CountedPages > 1 && State == IslandState.Compact;
+    public string PageBadge => CountedPages.ToString();
 
     private bool IsOpen => State is IslandState.Expanded or IslandState.Large;
 

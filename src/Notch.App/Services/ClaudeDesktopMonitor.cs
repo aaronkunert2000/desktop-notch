@@ -33,6 +33,19 @@ public sealed class ClaudeDesktopMonitor : IDisposable
         @"^(stop( response| generating)?|stopp(en)?|antwort (stoppen|abbrechen)|generierung (stoppen|abbrechen))$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    // Toast-Texte, an denen "Claude braucht eine Eingabe/Freigabe" erkennbar ist (sonst gilt der Toast als "fertig")
+    private static readonly Regex NeedsInput = new(
+        @"input|eingabe|permission|berechtigung|erlaub|approv|genehmig|freigab|question|frage|waiting|wartet|needs|benötigt|braucht|confirm|bestätig",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Freigabe-Dialog ("Claude braucht dich"); Namen sind Annahmen, Treffer wird geloggt
+    private static readonly Regex ApprovalLike = new(
+        @"^(allow( once| always)?|always allow|deny|approve|erlauben|immer erlauben|einmal erlauben|zulassen|ablehnen|verweigern|genehmigen)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private bool _approval;
+    private bool _inputShown;
+    private readonly object _gate = new();
     private readonly EventResolver _resolver;
     private readonly Dispatcher _dispatcher;
     private System.Threading.Timer? _timer;
@@ -64,9 +77,9 @@ public sealed class ClaudeDesktopMonitor : IDisposable
         if (Interlocked.Exchange(ref _busy, 1) == 1) return;
         try
         {
-            var state = Probe();   // true/false, null = unklar (Fenster im Umbau): Zustand beibehalten
+            var state = Probe();   // true/false, null = unklar (Fenster im Umbau/Hintergrund): Zustand beibehalten
             if (state is null) return;
-            Apply(state.Value);
+            lock (_gate) Apply(state.Value);
         }
         catch (Exception ex)
         {
@@ -92,12 +105,16 @@ public sealed class ClaudeDesktopMonitor : IDisposable
         if (window is null) return false;
         _pid = window.Id;
 
-        var cpuActive = SampleCpu();
-        var background = IsIconic(window.MainWindowHandle) || GetForegroundWindow() != window.MainWindowHandle;
+        SampleCpu();
+        var hwnd = window.MainWindowHandle;
+        var background = IsIconic(hwnd) || GetForegroundWindow() != hwnd;
+        var quiet = (DateTime.UtcNow - _lastCpuActive).TotalSeconds >= BackgroundQuietSeconds;
+        bool stop = false, approval = false;
+        string? approvalName = null;
 
         try
         {
-            var root = AutomationElement.FromHandle(window.MainWindowHandle);
+            var root = AutomationElement.FromHandle(hwnd);
             var buttons = root.FindAll(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
             foreach (AutomationElement b in buttons)
@@ -105,15 +122,29 @@ public sealed class ClaudeDesktopMonitor : IDisposable
                 try
                 {
                     var name = b.Current.Name?.Trim();
-                    if (!string.IsNullOrEmpty(name) && StopLike.IsMatch(name))
-                        return !background || (DateTime.UtcNow - _lastCpuActive).TotalSeconds < BackgroundQuietSeconds;
+                    if (string.IsNullOrEmpty(name)) continue;
+                    if (StopLike.IsMatch(name)) stop = true;
+                    else if (ApprovalLike.IsMatch(name)) { approval = true; approvalName = name; }
                 }
                 catch (ElementNotAvailableException) { return null; }
             }
-            return false;
         }
         catch (ElementNotAvailableException) { return null; }
         catch (InvalidOperationException) { return null; }
+
+        lock (_gate)
+        {
+            if (approval && !_approval) Log.Info($"Claude Desktop: Freigabe-Button \"{approvalName}\"");
+            _approval = approval;
+
+            // Fenster aktiv und sichtbar: UI-Baum ist aktuell
+            if (!background) return stop || approval;
+
+            // Hintergrund (UI-Baum evtl. eingefroren): CPU-Last der Claude-Prozesse entscheidet,
+            // ab BackgroundQuietSeconds Ruhe gilt der Lauf als beendet
+            if (_working) return !quiet;
+            return stop && !quiet ? true : null;   // frischer Start (CPU-Spitze)
+        }
     }
 
     /// <summary>CPU-Last aller Claude-Prozesse seit dem letzten Aufruf; merkt sich den Zeitpunkt der letzten Aktivität.</summary>
@@ -144,6 +175,26 @@ public sealed class ClaudeDesktopMonitor : IDisposable
     private void Apply(bool stopVisible)
     {
         var now = DateTime.UtcNow;
+
+        // Freigabe-Dialog offen: Claude wartet auf dich
+        if (_approval && _working)
+        {
+            _misses = 0;
+            if (!_inputShown)
+            {
+                _inputShown = true;
+                Log.Info("Claude Desktop wartet auf Eingabe");
+                Post(new NotchEvent(Source, EventKind.InputNeeded, "Claude braucht dich", "Freigabe nötig",
+                    TtlSeconds: 300, Id: EventId, HostPid: _pid));
+            }
+            return;
+        }
+        if (_inputShown)
+        {
+            _inputShown = false;
+            _lastRefresh = DateTime.MinValue;   // "arbeitet" sofort wieder anzeigen
+        }
+
         if (stopVisible)
         {
             _misses = 0;
@@ -176,6 +227,30 @@ public sealed class ClaudeDesktopMonitor : IDisposable
         }
         Post(new NotchEvent(Source, EventKind.Done, "Claude fertig", "Claude Desktop",
             TtlSeconds: 10, Id: EventId, HostPid: _pid));
+    }
+
+    /// <summary>
+    /// Toast der Claude-App: zuverlässigstes Signal für "fertig" oder "braucht Eingabe", kommt sofort,
+    /// auch wenn das Fenster im Hintergrund ist (dort friert der UI-Baum ein).
+    /// </summary>
+    public void OnToast(IReadOnlyList<string> texts)
+    {
+        var all = string.Join(" | ", texts);
+        Log.Info($"Claude-Toast: {all}");
+        var needsInput = NeedsInput.IsMatch(all);
+        var detail = texts.Count > 1 ? texts[^1] : texts.FirstOrDefault() ?? "Claude Desktop";
+
+        lock (_gate)
+        {
+            _working = false;
+            _misses = 0;
+        }
+
+        Post(needsInput
+            ? new NotchEvent(Source, EventKind.InputNeeded, "Claude braucht dich", detail,
+                TtlSeconds: 60, Id: EventId, HostPid: _pid)
+            : new NotchEvent(Source, EventKind.Done, "Claude fertig", detail,
+                TtlSeconds: 10, Id: EventId, HostPid: _pid));
     }
 
     private NotchEvent Running() =>
