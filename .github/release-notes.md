@@ -1,4 +1,12 @@
-## Neu in 1.1
+## Neu in 1.2
+
+- **Datei aufs Notch ziehen:** „Worum geht es?“ (Claude-Analyse im Notch, „In Claude fortsetzen“) oder E-Mail senden (Empfänger-Autofill, optionaler Claude-Entwurf, echter Upload-Fortschritt, Versand erst nach Klick). Braucht Claude-API-Key und Gmail-App-Passwort im Tray.
+- **Claude Desktop:** „fertig“ wird auch erkannt, wenn das Fenster im Hintergrund liegt. Freigabe-Dialoge zeigen „Claude braucht dich“.
+- **Kalender-Countdown:** Erinnerung 10 und 1 Minute vor Terminen, Klick öffnet den Meeting-Link. Einrichtung: `calendarIcsUrl` in `config.local.json`.
+- **Systemstatus:** Netzteil an/ab, Akku niedrig, jeweils kurz und dezent.
+- Die Zahl im kompakten Notch zählt nur noch Vorgänge und Meldungen, nicht Uhr- und Ablage-Seite.
+
+## Davor (1.1)
 
 - **Ablage für ungelesene Meldungen:** Claude fertig/wartet, Pipeline, WhatsApp und Timer-Ende bleiben gespeichert, bis du sie liest (Klick, „Alle gelesen", in WhatsApp gelesen oder Claude arbeitet weiter). Übersteht Neustarts.
 - **Seiten-Punkte:** Laufen mehrere Dinge gleichzeitig, wechselst du per Mausrad oder Klick auf die Punkte zwischen Musik, Timer, Claude, Ablage und Uhr-Ansicht.

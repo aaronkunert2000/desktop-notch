@@ -7,6 +7,9 @@ Eine Dynamic Island für Windows: eine schwarze Insel oben mittig auf dem Bildsc
 | Quelle | Anzeige |
 |---|---|
 | Claude Code (Hooks) | „Claude arbeitet", „Claude wartet" (Eingabe nötig), „Claude fertig". Klick holt das Terminal nach vorne |
+| Claude Desktop (Chat/Cowork) | „Claude arbeitet“, „Claude fertig“ und „Claude braucht dich“ (Freigabe-Dialog). Erkennung per Stop-Button; liegt das Fenster im Hintergrund, entscheidet die CPU-Last der Claude-Prozesse |
+| Kalender | 10 und 1 Minute vor einem Termin eine kurze Meldung, Klick öffnet den Meeting-Link (Meet, Zoom, Teams) |
+| System | Netzteil verbunden/getrennt, „Akku niedrig“ (dezent, 3 s) |
 | VaultPipeline | Läuft / fertig mit Zahlen / Fehler |
 | Spotify | Cover und Titel während der Wiedergabe, beim Drüberfahren Zurück, Play/Pause, Weiter |
 | WhatsApp (experimentell) | Absender und Nachricht, Klick öffnet WhatsApp |
@@ -15,15 +18,24 @@ Eine Dynamic Island für Windows: eine schwarze Insel oben mittig auf dem Bildsc
 
 **Ablage:** Abgeschlossene Meldungen (WhatsApp, Claude fertig/wartet, Pipeline, Timer-Ende) bleiben gespeichert, bis du sie liest: per Klick in der Insel, „Alle gelesen", in WhatsApp selbst oder wenn Claude in derselben Session weitermacht. Die Ablage übersteht Neustarts (`%APPDATA%\Notch\inbox.json`).
 
-**Seiten:** Laufen mehrere Dinge gleichzeitig (Musik, Timer, Claude, Ablage), zeigt die aufgeklappte Insel unten Punkte. Die Uhr-Ansicht mit Quick Actions ist immer die letzte Seite. Wechseln per Klick auf einen Punkt oder Mausrad; nach 8 s ohne Bedienung zurück zur wichtigsten Seite. Kompakt zeigt eine kleine Zahl, wie viele Seiten es gibt.
+**Seiten:** Laufen mehrere Dinge gleichzeitig (Musik, Timer, Claude, Ablage), zeigt die aufgeklappte Insel unten Punkte. Die Uhr-Ansicht mit Quick Actions ist immer die letzte Seite. Wechseln per Klick auf einen Punkt oder Mausrad; nach 8 s ohne Bedienung zurück zur wichtigsten Seite. Kompakt zeigt eine kleine Zahl: so viele Vorgänge und Meldungen sind aktiv (Uhr-Ansicht und Ablage-Seite zählen nicht mit).
 
 **Prioritäten:** Freigaben und Fehler werden nie verdrängt. Musik und Timer laufen im Hintergrund und kommen nach anderen Meldungen zurück. Kurze Meldungen verschwinden nach ein paar Sekunden.
+
+## Datei aufs Notch ziehen
+
+Eine Datei (auch Bild, PDF, Word, Text) oben mittig auf das Notch ziehen. Das Panel öffnet sich mit zwei Wahlmöglichkeiten:
+
+- **Worum geht es?** Claude analysiert die Datei, die Antwort erscheint im Notch. „In Claude fortsetzen“ öffnet einen Chat mit der Frage.
+- **E-Mail senden:** leeres Formular direkt im Notch (Empfänger mit Autofill aus bisherigen Empfängern, Betreff, Nachricht). Optional macht Claude auf Knopfdruck einen Entwurf. Ein grüner Balken zeigt den echten Upload-Fortschritt; gesendet wird erst nach deinem Klick.
+
+Voraussetzungen: **Claude-API-Key** (Tray → „Claude-API-Key hinterlegen …“, alternativ Umgebungsvariable `ANTHROPIC_API_KEY`) und für die Mail das **Gmail-App-Passwort** (kein Google-Passwort, im Tray hinterlegt). Beides liegt per Windows-DPAPI verschlüsselt unter `%APPDATA%\Notch`. Maximale Anhangsgröße: 18 MB (Gmail erlaubt 25 MB inklusive Kodierung).
 
 ## Bedienung
 
 - **`Ctrl+Alt+N`:** Ist etwas zu sehen → alles ausblenden. Ist nichts zu sehen → ausgeblendete Musik/Timer zurückholen, sonst Ablage (falls Ungelesenes) bzw. Uhr mit Quick Actions (Fokus-Timer, Neue Notiz, Claude).
 - **Maus oben mittig an den Rand:** Ungelesenes aus der Ablage, sonst Uhrzeit; beim Drüberfahren Quick Actions.
-- **Tray-Icon:** Linksklick wie der Hotkey. Rechtsklick: Nicht stören, Timer, Test-Event, Log, Autostart, Beenden.
+- **Tray-Icon:** Linksklick wie der Hotkey. Rechtsklick: Nicht stören, Timer, Test-Event, Log, Autostart, Claude-API-Key, Beenden.
 - **`Ctrl+Alt+Shift+N`:** Notch komplett an/aus (Startmenü-Verknüpfung, wird von `update-notch.ps1` angelegt). Ein erneuter Start der exe beendet ein laufendes Notch.
 - **Autostart:** startet bei der Windows-Anmeldung. Abschalten im Tray („Mit Windows starten"), das bleibt dann auch nach Updates aus.
 
@@ -66,6 +78,12 @@ Beispiel `config.local.json`:
 | `hotkey` | Globaler Hotkey (Standard `Ctrl+Alt+N`) |
 | `spotify`, `whatsApp`, `whatsAppPreview` | Quellen an/aus, WhatsApp-Text anzeigen |
 | `focusMinutes`, `breakMinutes` | Fokus-Timer |
+| `claudeDesktop` | Claude-Desktop-Status (arbeitet/fertig/braucht dich) an/aus |
+| `dropMail` | Datei-Drop (Analyse, Mail) an/aus |
+| `claudeModel` | Modell für Analyse und Mail-Entwurf (Standard `claude-sonnet-5-5`) |
+| `maxAttachmentMb` | Größte Datei als Mail-Anhang (Standard 18) |
+| `systemStatus`, `batteryLowPercent` | Netzteil-/Akku-Meldungen an/aus, Warnschwelle (Standard 20) |
+| `calendarIcsUrl` | Private iCal-Adresse des Google-Kalenders (Einstellungen → Kalender integrieren → „Geheime Adresse im iCal-Format“). Leer = Kalender aus. Gehört in `config.local.json`, die Adresse wie ein Passwort behandeln |
 | `vaultInbox` | Zielordner für „Neue Notiz" (leer = Button aus) |
 | `claudeCommand` | Fallback, wenn keine Claude-Code-Session bekannt ist |
 
@@ -93,7 +111,10 @@ src/Notch.App/
 ├─ ViewModels/IslandViewModel.cs  Zustände (Idle/Compact/Expanded/Large)
 ├─ Services/EventServer.cs        HTTP-Endpunkt
 ├─ Services/EventResolver.cs      Prioritäten, Queue, Ausblenden
-├─ Services/*Service.cs           Hotkey, Tray, Timer, Spotify, WhatsApp, Peek
+├─ Services/*Service.cs           Hotkey, Tray, Timer, Spotify, WhatsApp, Peek, Kalender, Systemstatus
+├─ Services/DropMailController.cs Datei-Drop, Panel-Ablauf (Views/DropPanelWindow)
+├─ Services/ClaudeClient.cs       Anthropic-API (Analyse, Mail-Entwurf)
+├─ Services/ClaudeDesktopMonitor.cs  Claude-Desktop-Status
 scripts/
 ├─ notch_send.py      Client für eigene Skripte
 ├─ claude_hook.py     Claude-Code-Hook
